@@ -1,13 +1,14 @@
-// Zero-database forum backend for Lua scripts & CS:GO configs backed by a single GitHub Gist
+// Zero-database forum backend for Lua scripts & CS:GO configs
+// Uses GitHub Gist if GITHUB_TOKEN + FORUM_GIST_ID are configured, otherwise built-in memory store.
 import crypto from 'crypto';
-import { isAdminUser, readSession } from './_session.js';
 
 const INDEX_FILE = 'forum-index.json';
 const MAX_CONTENT_BYTES = 150 * 1024; // 150 KB
 const MAX_TITLE_LEN = 80;
 const MAX_DESC_LEN = 400;
+const MAX_USERNAME_LEN = 24;
 const CACHE_TTL_MS = 5000;
-const UPLOAD_COOLDOWN_MS = 8000;
+const UPLOAD_COOLDOWN_MS = 5000;
 
 const ALLOWED_EXTS = {
   lua: ['.lua'],
@@ -16,12 +17,67 @@ const ALLOWED_EXTS = {
 
 let gistCache = null;
 let gistCacheTime = 0;
-const lastUploadByUser = new Map();
+const lastUploadByToken = new Map();
+
+// Zero-config in-memory fallback when Gist env vars are not set
+const memoryPosts = [];
+const memoryContents = new Map();
 
 function getStorageConfig() {
   const token = process.env.GITHUB_TOKEN || '';
   const gistId = process.env.FORUM_GIST_ID || '';
-  return { token, gistId, configured: Boolean(token && gistId) };
+  return { token, gistId, useGist: Boolean(token && gistId) };
+}
+
+function hashToken(rawToken) {
+  if (!rawToken) return '';
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex').slice(0, 16);
+}
+
+function toPublicPost(p) {
+  return {
+    id: p.id,
+    type: p.type,
+    title: p.title,
+    description: p.description || '',
+    filename: p.filename,
+    size: p.size || 0,
+    lines: p.lines || 0,
+    author: {
+      name: (p.author && p.author.name) || 'anon'
+    },
+    authorHash: p.authorHash || '',
+    downloads: Number(p.downloads) || 0,
+    createdAt: p.createdAt || Date.now()
+  };
+}
+
+function sanitizeUsername(raw) {
+  return String(raw || '')
+    .replace(/[\r\n\t<>]/g, '')
+    .trim()
+    .slice(0, MAX_USERNAME_LEN);
+}
+
+function sanitizeFilename(rawName, type) {
+  const base = String(rawName || '')
+    .replace(/[/\\]/g, '')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 64);
+
+  const allowed = ALLOWED_EXTS[type] || ['.txt'];
+  const defaultExt = allowed[0];
+
+  if (!base) {
+    return type === 'lua' ? 'script.lua' : 'config.cfg';
+  }
+
+  const lower = base.toLowerCase();
+  if (allowed.some((ext) => lower.endsWith(ext))) {
+    return base;
+  }
+  return `${base}${defaultExt}`;
 }
 
 function githubHeaders(token) {
@@ -85,7 +141,7 @@ async function readGistFileContent(fileObj) {
   return fileObj.content || '';
 }
 
-async function parseIndex(gist) {
+async function parseGistIndex(gist) {
   const files = (gist && gist.files) || {};
   const indexFile = files[INDEX_FILE];
   if (!indexFile) return [];
@@ -99,49 +155,32 @@ async function parseIndex(gist) {
   }
 }
 
-function sanitizeFilename(rawName, type) {
-  const base = String(rawName || '')
-    .replace(/[/\\]/g, '')
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .replace(/^\.+/, '')
-    .slice(0, 64);
-
-  const allowed = ALLOWED_EXTS[type] || ['.txt'];
-  const defaultExt = allowed[0];
-
-  if (!base) {
-    return type === 'lua' ? 'script.lua' : 'config.cfg';
-  }
-
-  const lower = base.toLowerCase();
-  if (allowed.some((ext) => lower.endsWith(ext))) {
-    return base;
-  }
-  return `${base}${defaultExt}`;
-}
-
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Author-Token');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  const { token, gistId, configured } = getStorageConfig();
+  const { token, gistId, useGist } = getStorageConfig();
 
-  // GET: list posts, preview single post, or download file
+  // GET: list posts, preview single post, or download raw file
   if (req.method === 'GET') {
-    if (!configured) {
-      return res.status(200).json({ configured: false, posts: [] });
-    }
+    const targetId = req.query && req.query.id ? String(req.query.id).trim() : '';
 
     try {
-      const gist = await fetchGist(token, gistId);
-      const posts = await parseIndex(gist);
-      const targetId = req.query && req.query.id ? String(req.query.id).trim() : '';
+      let posts = [];
+      let gist = null;
+
+      if (useGist) {
+        gist = await fetchGist(token, gistId);
+        posts = await parseGistIndex(gist);
+      } else {
+        posts = memoryPosts;
+      }
 
       if (targetId) {
         const post = posts.find((p) => p.id === targetId);
@@ -149,30 +188,38 @@ export default async function handler(req, res) {
           return res.status(404).json({ error: 'Item not found' });
         }
 
-        const fileKey = `item_${post.id}.txt`;
-        const content = await readGistFileContent(gist.files && gist.files[fileKey]);
+        const content = useGist
+          ? await readGistFileContent(gist.files && gist.files[`item_${post.id}.txt`])
+          : (memoryContents.has(post.id) ? memoryContents.get(post.id) : null);
+
         if (content === null) {
           return res.status(404).json({ error: 'File content missing' });
         }
 
         if (req.query.download === '1') {
-          // Best-effort download counter increment
           post.downloads = (Number(post.downloads) || 0) + 1;
-          patchGist(token, gistId, {
-            [INDEX_FILE]: { content: JSON.stringify(posts, null, 2) }
-          }).catch(() => {});
-
+          if (useGist) {
+            patchGist(token, gistId, {
+              [INDEX_FILE]: { content: JSON.stringify(posts, null, 2) }
+            }).catch(() => {});
+          }
           const safeName = sanitizeFilename(post.filename, post.type);
           res.setHeader('Content-Type', 'text/plain; charset=utf-8');
           res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
           return res.status(200).send(content);
         }
 
-        return res.status(200).json({ post, content });
+        return res.status(200).json({ post: toPublicPost(post), content });
       }
 
-      posts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      return res.status(200).json({ configured: true, posts });
+      const sorted = [...posts]
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .map(toPublicPost);
+
+      return res.status(200).json({
+        storage: useGist ? 'gist' : 'memory',
+        posts: sorted
+      });
     } catch (err) {
       return res.status(500).json({ error: err.message || 'Failed to load forum items' });
     }
@@ -180,20 +227,6 @@ export default async function handler(req, res) {
 
   // POST: upload a new Lua script or config
   if (req.method === 'POST') {
-    const user = readSession(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Login with Discord to upload' });
-    }
-
-    if (!configured) {
-      return res.status(503).json({ error: 'Forum storage is not configured on the server yet' });
-    }
-
-    const lastTime = lastUploadByUser.get(user.id) || 0;
-    if (Date.now() - lastTime < UPLOAD_COOLDOWN_MS) {
-      return res.status(429).json({ error: 'Please wait a few seconds before uploading again' });
-    }
-
     let body = req.body;
     if (typeof body === 'string') {
       try {
@@ -205,6 +238,22 @@ export default async function handler(req, res) {
 
     if (!body || typeof body !== 'object') {
       return res.status(400).json({ error: 'Missing upload payload' });
+    }
+
+    const authorName = sanitizeUsername(body.authorName);
+    if (authorName.length < 2) {
+      return res.status(400).json({ error: 'Username must be at least 2 characters' });
+    }
+
+    const rawAuthorToken = String(body.authorToken || (req.headers && req.headers['x-author-token']) || '').trim();
+    if (rawAuthorToken.length < 8) {
+      return res.status(400).json({ error: 'Missing user session token' });
+    }
+
+    const authorHash = hashToken(rawAuthorToken);
+    const lastTime = lastUploadByToken.get(authorHash) || 0;
+    if (Date.now() - lastTime < UPLOAD_COOLDOWN_MS) {
+      return res.status(429).json({ error: 'Please wait a few seconds before uploading again' });
     }
 
     const type = body.type === 'config' ? 'config' : body.type === 'lua' ? 'lua' : '';
@@ -240,68 +289,87 @@ export default async function handler(req, res) {
       filename,
       size: contentBytes,
       lines,
-      author: {
-        id: user.id,
-        username: user.username,
-        displayName: user.displayName,
-        avatar: user.avatar
-      },
+      author: { name: authorName },
+      authorHash,
       downloads: 0,
       createdAt: Date.now()
     };
 
     try {
-      const gist = await fetchGist(token, gistId, true);
-      const posts = await parseIndex(gist);
-      posts.unshift(newPost);
+      if (useGist) {
+        const gist = await fetchGist(token, gistId, true);
+        const posts = await parseGistIndex(gist);
+        posts.unshift(newPost);
 
-      await patchGist(token, gistId, {
-        [INDEX_FILE]: { content: JSON.stringify(posts, null, 2) },
-        [`item_${id}.txt`]: { content }
+        await patchGist(token, gistId, {
+          [INDEX_FILE]: { content: JSON.stringify(posts, null, 2) },
+          [`item_${id}.txt`]: { content }
+        });
+      } else {
+        memoryPosts.unshift(newPost);
+        memoryContents.set(id, content);
+      }
+
+      lastUploadByToken.set(authorHash, Date.now());
+      return res.status(201).json({
+        storage: useGist ? 'gist' : 'memory',
+        post: toPublicPost(newPost)
       });
-
-      lastUploadByUser.set(user.id, Date.now());
-      return res.status(201).json({ post: newPost });
     } catch (err) {
       return res.status(500).json({ error: err.message || 'Failed to save upload' });
     }
   }
 
-  // DELETE: author or admin removes an item
+  // DELETE: owner (matching token hash) or admin removes an item
   if (req.method === 'DELETE') {
-    const user = readSession(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Login required' });
-    }
-
-    if (!configured) {
-      return res.status(503).json({ error: 'Forum storage is not configured' });
-    }
-
     const targetId = req.query && req.query.id ? String(req.query.id).trim() : '';
     if (!targetId) {
       return res.status(400).json({ error: 'Missing id parameter' });
     }
 
+    const rawAuthorToken = String(
+      (req.headers && req.headers['x-author-token']) || (req.query && req.query.token) || ''
+    ).trim();
+
+    if (!rawAuthorToken) {
+      return res.status(401).json({ error: 'Missing author token' });
+    }
+
+    const reqHash = hashToken(rawAuthorToken);
+    const adminToken = process.env.ADMIN_TOKEN || '';
+    const isAdmin = Boolean(adminToken && rawAuthorToken === adminToken);
+
     try {
-      const gist = await fetchGist(token, gistId, true);
-      const posts = await parseIndex(gist);
-      const idx = posts.findIndex((p) => p.id === targetId);
-      if (idx === -1) {
-        return res.status(404).json({ error: 'Item not found' });
-      }
+      if (useGist) {
+        const gist = await fetchGist(token, gistId, true);
+        const posts = await parseGistIndex(gist);
+        const idx = posts.findIndex((p) => p.id === targetId);
+        if (idx === -1) {
+          return res.status(404).json({ error: 'Item not found' });
+        }
 
-      const post = posts[idx];
-      const isOwner = post.author && String(post.author.id) === String(user.id);
-      if (!isOwner && !isAdminUser(user.id)) {
-        return res.status(403).json({ error: 'You can only delete your own uploads' });
-      }
+        const post = posts[idx];
+        if (!isAdmin && post.authorHash !== reqHash) {
+          return res.status(403).json({ error: 'You can only delete your own uploads' });
+        }
 
-      posts.splice(idx, 1);
-      await patchGist(token, gistId, {
-        [INDEX_FILE]: { content: JSON.stringify(posts, null, 2) },
-        [`item_${targetId}.txt`]: null
-      });
+        posts.splice(idx, 1);
+        await patchGist(token, gistId, {
+          [INDEX_FILE]: { content: JSON.stringify(posts, null, 2) },
+          [`item_${targetId}.txt`]: null
+        });
+      } else {
+        const idx = memoryPosts.findIndex((p) => p.id === targetId);
+        if (idx === -1) {
+          return res.status(404).json({ error: 'Item not found' });
+        }
+        const post = memoryPosts[idx];
+        if (!isAdmin && post.authorHash !== reqHash) {
+          return res.status(403).json({ error: 'You can only delete your own uploads' });
+        }
+        memoryPosts.splice(idx, 1);
+        memoryContents.delete(targetId);
+      }
 
       return res.status(200).json({ ok: true });
     } catch (err) {

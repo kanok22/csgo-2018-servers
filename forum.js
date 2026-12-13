@@ -2,39 +2,42 @@
   'use strict';
 
   const MAX_BYTES = 150 * 1024;
+  const COOKIE_USERNAME = 'fh_username';
+  const COOKIE_TOKEN = 'fh_token';
+  const STORAGE_BACKUP_KEY = 'fh_forum_backup_v1';
 
   const state = {
-    user: null,
-    discordConfigured: true,
-    storageConfigured: true,
+    username: '',
+    token: '',
+    tokenHash: '',
+    storageMode: 'memory',
     posts: [],
+    localContents: new Map(),
     filter: 'all',
     search: '',
     sort: 'newest',
     uploadType: 'lua',
+    pendingUploadAfterName: false,
+    previewPost: null,
     previewContent: ''
   };
 
   const elForumList = document.getElementById('forum-list');
+  const elBtnUsername = document.getElementById('btn-username');
+  const elUserInitial = document.getElementById('user-initial');
+  const elUserLabel = document.getElementById('user-label');
   const elBtnUploadTop = document.getElementById('btn-upload-top');
-  const elBtnLoginTop = document.getElementById('btn-login-top');
-  const elUserPill = document.getElementById('user-pill');
-  const elUserAvatar = document.getElementById('user-avatar');
-  const elUserName = document.getElementById('user-name');
-  const elBtnLogout = document.getElementById('btn-logout');
-  const elTabMine = document.getElementById('tab-mine');
-
-  const elSetupBanner = document.getElementById('setup-banner');
-  const elSetupBannerText = document.getElementById('setup-banner-text');
 
   const elSearch = document.getElementById('forum-search');
   const elSort = document.getElementById('forum-sort');
   const elFilterTabs = Array.from(document.querySelectorAll('.filter-tab'));
 
-  const elLoginModal = document.getElementById('login-modal');
-  const elUploadModal = document.getElementById('upload-modal');
-  const elPreviewModal = document.getElementById('preview-modal');
+  const elUsernameModal = document.getElementById('username-modal');
+  const elUsernameForm = document.getElementById('username-form');
+  const elInputUsername = document.getElementById('input-username');
 
+  const elUploadModal = document.getElementById('upload-modal');
+  const elUploadAsName = document.getElementById('upload-as-name');
   const elUploadForm = document.getElementById('upload-form');
   const elTypeBtns = Array.from(document.querySelectorAll('.type-btn'));
   const elUpTitle = document.getElementById('up-title');
@@ -46,6 +49,7 @@
   const elUpFile = document.getElementById('up-file');
   const elBtnSubmitUpload = document.getElementById('btn-submit-upload');
 
+  const elPreviewModal = document.getElementById('preview-modal');
   const elPreviewBadge = document.getElementById('preview-badge');
   const elPreviewTitle = document.getElementById('preview-title');
   const elPreviewMeta = document.getElementById('preview-meta');
@@ -63,6 +67,104 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function getCookie(name) {
+    const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function setCookie(name, value) {
+    const maxAge = 365 * 24 * 60 * 60;
+    document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  }
+
+  function randomHex(len) {
+    const arr = new Uint8Array(len);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function sha256Prefix16(str) {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = new TextEncoder().encode(str);
+      const digest = await window.crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+    }
+    return '';
+  }
+
+  async function loadUserIdentity() {
+    let token = getCookie(COOKIE_TOKEN) || localStorage.getItem(COOKIE_TOKEN) || '';
+    if (!token || token.length < 16) {
+      token = randomHex(16);
+    }
+    setCookie(COOKIE_TOKEN, token);
+    localStorage.setItem(COOKIE_TOKEN, token);
+    state.token = token;
+    state.tokenHash = await sha256Prefix16(token);
+
+    const savedName = (getCookie(COOKIE_USERNAME) || localStorage.getItem(COOKIE_USERNAME) || '').trim();
+    if (savedName.length >= 2) {
+      state.username = savedName.slice(0, 24);
+      setCookie(COOKIE_USERNAME, state.username);
+      localStorage.setItem(COOKIE_USERNAME, state.username);
+    }
+    updateUserUI();
+  }
+
+  function saveUsername(name) {
+    const clean = name.replace(/[\r\n\t<>]/g, '').trim().slice(0, 24);
+    if (clean.length < 2) return false;
+    state.username = clean;
+    setCookie(COOKIE_USERNAME, clean);
+    localStorage.setItem(COOKIE_USERNAME, clean);
+    updateUserUI();
+    return true;
+  }
+
+  function updateUserUI() {
+    if (state.username) {
+      elUserInitial.textContent = state.username.charAt(0).toUpperCase();
+      elUserLabel.textContent = `@${state.username}`;
+    } else {
+      elUserInitial.textContent = '?';
+      elUserLabel.textContent = 'set username';
+    }
+  }
+
+  function loadLocalBackup() {
+    try {
+      const raw = localStorage.getItem(STORAGE_BACKUP_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveLocalBackup(entries) {
+    try {
+      localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(entries.slice(0, 40)));
+    } catch (e) {}
+  }
+
+  function backupLocalPost(post, content) {
+    state.localContents.set(post.id, content);
+    const list = loadLocalBackup().filter((x) => x.post && x.post.id !== post.id);
+    list.unshift({ post, content });
+    saveLocalBackup(list);
+  }
+
+  function removeLocalBackup(id) {
+    state.localContents.delete(id);
+    const list = loadLocalBackup().filter((x) => x.post && x.post.id !== id);
+    saveLocalBackup(list);
   }
 
   function formatBytes(bytes) {
@@ -94,7 +196,7 @@
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(8px)';
       setTimeout(() => toast.remove(), 220);
-    }, 2400);
+    }, 2200);
   }
 
   function openModal(el) {
@@ -110,50 +212,20 @@
   }
 
   function closeAllModals() {
-    closeModal(elLoginModal);
+    closeModal(elUsernameModal);
     closeModal(elUploadModal);
     closeModal(elPreviewModal);
   }
 
-  function updateAuthUI() {
-    if (state.user) {
-      elBtnLoginTop.classList.add('is-hidden');
-      elUserPill.classList.remove('is-hidden');
-      elUserAvatar.src = state.user.avatar || 'icon.png';
-      elUserName.textContent = state.user.displayName || state.user.username;
-      elTabMine.classList.remove('is-hidden');
-    } else {
-      elBtnLoginTop.classList.remove('is-hidden');
-      elUserPill.classList.add('is-hidden');
-      elTabMine.classList.add('is-hidden');
-      if (state.filter === 'mine') {
-        state.filter = 'all';
-      }
-    }
-
-    const missing = [];
-    if (!state.discordConfigured) {
-      missing.push('<code>DISCORD_CLIENT_ID</code> &amp; <code>DISCORD_CLIENT_SECRET</code>');
-    }
-    if (!state.storageConfigured) {
-      missing.push('<code>GITHUB_TOKEN</code> &amp; <code>FORUM_GIST_ID</code>');
-    }
-    if (missing.length > 0) {
-      elSetupBanner.classList.remove('is-hidden');
-      elSetupBannerText.innerHTML =
-        `set ${missing.join(' and ')} in your vercel project environment variables and redeploy to activate discord login &amp; zero-database gist storage.`;
-    } else {
-      elSetupBanner.classList.add('is-hidden');
-    }
+  function isMyPost(p) {
+    return Boolean(p && state.tokenHash && p.authorHash && p.authorHash === state.tokenHash);
   }
 
   function updateCounts() {
     const all = state.posts.length;
     const luas = state.posts.filter((p) => p.type === 'lua').length;
     const cfgs = state.posts.filter((p) => p.type === 'config').length;
-    const mine = state.user
-      ? state.posts.filter((p) => p.author && p.author.id === state.user.id).length
-      : 0;
+    const mine = state.posts.filter(isMyPost).length;
 
     document.getElementById('count-all').textContent = all;
     document.getElementById('count-lua').textContent = luas;
@@ -166,10 +238,10 @@
     let list = state.posts.filter((p) => {
       if (state.filter === 'lua' && p.type !== 'lua') return false;
       if (state.filter === 'config' && p.type !== 'config') return false;
-      if (state.filter === 'mine' && (!state.user || !p.author || p.author.id !== state.user.id)) return false;
+      if (state.filter === 'mine' && !isMyPost(p)) return false;
 
       if (q) {
-        const hay = `${p.title} ${p.description || ''} ${p.filename} ${(p.author && (p.author.displayName || p.author.username)) || ''}`.toLowerCase();
+        const hay = `${p.title} ${p.description || ''} ${p.filename} ${(p.author && p.author.name) || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -189,7 +261,7 @@
 
     if (list.length === 0) {
       const msg = state.posts.length === 0
-        ? 'no configs or luas uploaded yet. be the first to publish!'
+        ? 'no configs or luas uploaded yet. click upload to share the first one!'
         : 'no matching uploads found.';
       elForumList.innerHTML = `<div class="empty-state">${escapeHtml(msg)}</div>`;
       return;
@@ -198,12 +270,9 @@
     elForumList.innerHTML = list
       .map((p) => {
         const badgeCls = p.type === 'lua' ? 'is-lua' : 'is-config';
-        const authorName = (p.author && (p.author.displayName || p.author.username)) || 'anonymous';
-        const authorAvatar = (p.author && p.author.avatar) || 'icon.png';
-        const canDelete = Boolean(
-          state.user && ((p.author && p.author.id === state.user.id) || state.user.isAdmin)
-        );
-        const dlUrl = `/api/forum?id=${encodeURIComponent(p.id)}&download=1`;
+        const authorName = (p.author && p.author.name) || 'anon';
+        const authorInit = authorName.charAt(0).toUpperCase();
+        const canDelete = isMyPost(p);
 
         return (
           `<article class="post-card" data-id="${escapeHtml(p.id)}">` +
@@ -218,7 +287,7 @@
             `<div class="post-bottom">` +
               `<div class="post-meta">` +
                 `<span class="post-author">` +
-                  `<img src="${escapeHtml(authorAvatar)}" alt="" loading="lazy">` +
+                  `<span class="author-badge">${escapeHtml(authorInit)}</span>` +
                   `<span>${escapeHtml(authorName)}</span>` +
                 `</span>` +
                 `<span>&middot;</span>` +
@@ -230,7 +299,7 @@
               `</div>` +
               `<div class="post-actions">` +
                 `<button class="mini-btn" data-action="preview" data-id="${escapeHtml(p.id)}">preview</button>` +
-                `<a href="${dlUrl}" class="mini-btn mini-btn-primary" data-action="download" data-id="${escapeHtml(p.id)}">download</a>` +
+                `<button class="mini-btn mini-btn-primary" data-action="download" data-id="${escapeHtml(p.id)}">download</button>` +
                 (canDelete
                   ? `<button class="mini-btn mini-btn-danger" data-action="delete" data-id="${escapeHtml(p.id)}">delete</button>`
                   : '') +
@@ -240,6 +309,102 @@
         );
       })
       .join('');
+  }
+
+  function triggerBlobDownload(filename, content) {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'file.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  async function downloadPost(id) {
+    const post = state.posts.find((p) => p.id === id);
+    if (!post) return;
+
+    try {
+      const res = await fetch(`/api/forum?id=${encodeURIComponent(id)}&download=1`);
+      if (res.ok) {
+        const text = await res.text();
+        triggerBlobDownload(post.filename, text);
+        post.downloads = (Number(post.downloads) || 0) + 1;
+        renderFeed();
+        showToast(`downloaded ${post.filename}`);
+        return;
+      }
+    } catch (e) {}
+
+    if (state.localContents.has(id)) {
+      triggerBlobDownload(post.filename, state.localContents.get(id));
+      post.downloads = (Number(post.downloads) || 0) + 1;
+      renderFeed();
+      showToast(`downloaded ${post.filename}`);
+      return;
+    }
+
+    showToast('file unavailable');
+  }
+
+  async function openPreview(id) {
+    const post = state.posts.find((p) => p.id === id);
+    if (!post) return;
+
+    let content = null;
+    try {
+      const res = await fetch(`/api/forum?id=${encodeURIComponent(id)}`);
+      if (res.ok) {
+        const data = await res.json();
+        content = data.content;
+      }
+    } catch (e) {}
+
+    if (content === null && state.localContents.has(id)) {
+      content = state.localContents.get(id);
+    }
+
+    if (content === null) {
+      showToast('failed to load preview');
+      return;
+    }
+
+    state.previewPost = post;
+    state.previewContent = content;
+    elPreviewBadge.textContent = post.type;
+    elPreviewBadge.className = `type-badge ${post.type === 'lua' ? 'is-lua' : 'is-config'}`;
+    elPreviewTitle.textContent = post.title;
+    const authorName = (post.author && post.author.name) || 'anon';
+    elPreviewMeta.textContent = `by ${authorName} • ${formatBytes(post.size)} • ${post.lines || 0} lines`;
+
+    if (post.description) {
+      elPreviewDesc.textContent = post.description;
+      elPreviewDesc.classList.remove('is-hidden');
+    } else {
+      elPreviewDesc.classList.add('is-hidden');
+    }
+
+    elPreviewFilename.textContent = post.filename;
+    elPreviewCode.textContent = content;
+    openModal(elPreviewModal);
+  }
+
+  async function deletePost(id) {
+    if (!window.confirm('Delete this upload?')) return;
+    try {
+      await fetch(`/api/forum?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'X-Author-Token': state.token }
+      });
+    } catch (e) {}
+
+    removeLocalBackup(id);
+    state.posts = state.posts.filter((p) => p.id !== id);
+    renderFeed();
+    showToast('upload deleted');
   }
 
   function setUploadType(type) {
@@ -287,54 +452,16 @@
     reader.readAsText(file);
   }
 
-  async function openPreview(id) {
-    try {
-      const res = await fetch(`/api/forum?id=${encodeURIComponent(id)}`);
-      const data = await res.json();
-      if (!res.ok || !data.post) {
-        showToast(data.error || 'failed to load preview');
-        return;
-      }
-
-      const p = data.post;
-      state.previewContent = data.content || '';
-      elPreviewBadge.textContent = p.type;
-      elPreviewBadge.className = `type-badge ${p.type === 'lua' ? 'is-lua' : 'is-config'}`;
-      elPreviewTitle.textContent = p.title;
-      const authorName = (p.author && (p.author.displayName || p.author.username)) || 'anonymous';
-      elPreviewMeta.textContent = `by ${authorName} • ${formatBytes(p.size)} • ${p.lines || 0} lines`;
-
-      if (p.description) {
-        elPreviewDesc.textContent = p.description;
-        elPreviewDesc.classList.remove('is-hidden');
-      } else {
-        elPreviewDesc.classList.add('is-hidden');
-      }
-
-      elPreviewFilename.textContent = p.filename;
-      elPreviewCode.textContent = state.previewContent;
-      elBtnPreviewDownload.href = `/api/forum?id=${encodeURIComponent(p.id)}&download=1`;
-      openModal(elPreviewModal);
-    } catch (e) {
-      showToast('failed to load preview');
+  function openUploadFlow() {
+    if (!state.username) {
+      state.pendingUploadAfterName = true;
+      elInputUsername.value = '';
+      openModal(elUsernameModal);
+      setTimeout(() => elInputUsername.focus(), 50);
+      return;
     }
-  }
-
-  async function deletePost(id) {
-    if (!window.confirm('Delete this upload permanently?')) return;
-    try {
-      const res = await fetch(`/api/forum?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'delete failed');
-        return;
-      }
-      state.posts = state.posts.filter((p) => p.id !== id);
-      renderFeed();
-      showToast('upload deleted');
-    } catch (e) {
-      showToast('delete failed');
-    }
+    elUploadAsName.textContent = `@${state.username}`;
+    openModal(elUploadModal);
   }
 
   async function submitUpload(e) {
@@ -356,13 +483,18 @@
     try {
       const res = await fetch('/api/forum', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Author-Token': state.token
+        },
         body: JSON.stringify({
           type: state.uploadType,
           title: elUpTitle.value.trim(),
           filename: elUpFilename.value.trim(),
           description: elUpDesc.value.trim(),
-          content
+          content,
+          authorName: state.username,
+          authorToken: state.token
         })
       });
 
@@ -374,6 +506,7 @@
 
       if (data.post) {
         state.posts.unshift(data.post);
+        backupLocalPost(data.post, content);
         renderFeed();
       }
       elUploadForm.reset();
@@ -389,22 +522,27 @@
   }
 
   function initEvents() {
-    elBtnLoginTop.addEventListener('click', () => openModal(elLoginModal));
-
-    elBtnUploadTop.addEventListener('click', () => {
-      if (!state.user) {
-        openModal(elLoginModal);
-      } else {
-        openModal(elUploadModal);
-      }
+    elBtnUsername.addEventListener('click', () => {
+      state.pendingUploadAfterName = false;
+      elInputUsername.value = state.username || '';
+      openModal(elUsernameModal);
+      setTimeout(() => elInputUsername.focus(), 50);
     });
 
-    elBtnLogout.addEventListener('click', async () => {
-      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-      state.user = null;
-      updateAuthUI();
-      renderFeed();
-      showToast('logged out');
+    elBtnUploadTop.addEventListener('click', openUploadFlow);
+
+    elUsernameForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!saveUsername(elInputUsername.value)) {
+        showToast('username must be at least 2 characters');
+        return;
+      }
+      closeModal(elUsernameModal);
+      showToast(`signed in as @${state.username}`);
+      if (state.pendingUploadAfterName) {
+        state.pendingUploadAfterName = false;
+        openUploadFlow();
+      }
     });
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -414,7 +552,7 @@
       });
     });
 
-    [elLoginModal, elUploadModal, elPreviewModal].forEach((modal) => {
+    [elUsernameModal, elUploadModal, elPreviewModal].forEach((modal) => {
       modal.addEventListener('click', (e) => {
         if (e.target === modal) closeModal(modal);
       });
@@ -477,15 +615,10 @@
 
       if (action === 'preview') {
         openPreview(id);
+      } else if (action === 'download') {
+        downloadPost(id);
       } else if (action === 'delete') {
         deletePost(id);
-      } else if (action === 'download') {
-        const item = state.posts.find((p) => p.id === id);
-        if (item) {
-          item.downloads = (Number(item.downloads) || 0) + 1;
-          setTimeout(renderFeed, 400);
-        }
-        showToast('downloading file...');
       }
     });
 
@@ -497,45 +630,48 @@
         showToast('copy failed');
       }
     });
-  }
 
-  function checkQueryErrors() {
-    const params = new URLSearchParams(window.location.search);
-    const err = params.get('error');
-    if (err) {
-      const msgs = {
-        discord_not_configured: 'discord login is not configured on vercel yet',
-        invalid_oauth_state: 'discord login expired, please try again',
-        token_exchange_failed: 'discord auth failed, check redirect uri',
-        oauth_error: 'discord login error'
-      };
-      showToast(msgs[err] || `auth error: ${err}`);
-      window.history.replaceState({}, '', '/forum');
-    }
-    if (window.location.hash === '#login') {
-      openModal(elLoginModal);
-    }
+    elBtnPreviewDownload.addEventListener('click', () => {
+      if (state.previewPost) {
+        downloadPost(state.previewPost.id);
+      }
+    });
   }
 
   async function init() {
     initEvents();
-    checkQueryErrors();
+    await loadUserIdentity();
+
+    const localBackups = loadLocalBackup();
+    localBackups.forEach((entry) => {
+      if (entry && entry.post && typeof entry.content === 'string') {
+        state.localContents.set(entry.post.id, entry.content);
+      }
+    });
 
     try {
-      const [authRes, forumRes] = await Promise.all([
-        fetch('/api/auth/me').then((r) => r.json()).catch(() => ({ user: null, discordConfigured: false, storageConfigured: false })),
-        fetch('/api/forum').then((r) => r.json()).catch(() => ({ configured: false, posts: [] }))
-      ]);
+      const res = await fetch('/api/forum');
+      const data = await res.json();
+      state.storageMode = data.storage || 'memory';
+      const serverPosts = Array.isArray(data.posts) ? data.posts : [];
 
-      state.user = authRes.user || null;
-      state.discordConfigured = authRes.discordConfigured !== false;
-      state.storageConfigured = authRes.storageConfigured !== false && forumRes.configured !== false;
-      state.posts = Array.isArray(forumRes.posts) ? forumRes.posts : [];
+      if (state.storageMode === 'memory' && localBackups.length > 0) {
+        const seen = new Set(serverPosts.map((p) => p.id));
+        const merged = [...serverPosts];
+        localBackups.forEach((entry) => {
+          if (entry && entry.post && !seen.has(entry.post.id)) {
+            merged.push(entry.post);
+          }
+        });
+        state.posts = merged;
+      } else {
+        state.posts = serverPosts;
+      }
 
-      updateAuthUI();
       renderFeed();
     } catch (err) {
-      elForumList.innerHTML = '<div class="empty-state">failed to load forum.</div>';
+      state.posts = localBackups.map((e) => e.post).filter(Boolean);
+      renderFeed();
     }
   }
 

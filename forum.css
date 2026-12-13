@@ -144,6 +144,50 @@ body {
   flex-wrap: wrap;
 }
 
+.user-btn {
+  background: #0b0b0b;
+  color: var(--text-primary);
+  border: 1px solid #242424;
+  border-radius: 6px;
+  padding: 5px 11px 5px 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: var(--transition);
+  user-select: none;
+}
+
+.user-btn:hover {
+  border-color: #ffffff;
+  background: #141414;
+}
+
+.user-initial {
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+}
+
+.user-label {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+
 .action-btn {
   background: #0d0d0d;
   color: var(--text-primary);
@@ -184,81 +228,6 @@ body {
   background: #e6e6e6;
   border-color: #e6e6e6;
   color: #000000;
-}
-
-.user-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #0a0a0a;
-  border: 1px solid #222222;
-  border-radius: 6px;
-  padding: 4px 10px 4px 5px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-}
-
-.user-avatar {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid #2c2c2c;
-}
-
-.user-name {
-  color: #ffffff;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-transform: none;
-}
-
-.logout-btn {
-  background: transparent;
-  border: none;
-  border-left: 1px solid #222222;
-  padding-left: 8px;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.logout-btn:hover {
-  color: #ffffff;
-}
-
-/* Setup Banner */
-.setup-banner {
-  background: #0a0a0a;
-  border: 1px solid #2a2a2a;
-  border-radius: 6px;
-  padding: 12px 16px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.setup-banner-title {
-  color: #ffffff;
-  font-weight: 700;
-  margin-bottom: 4px;
-  text-transform: lowercase;
-}
-
-.setup-banner-text {
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.setup-banner-text code {
-  color: #ffffff;
-  background: #141414;
-  border: 1px solid #262626;
-  padding: 1px 5px;
-  border-radius: 4px;
 }
 
 /* Controls Bar */
@@ -488,12 +457,19 @@ body {
   color: var(--text-secondary);
 }
 
-.post-author img {
+.author-badge {
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid #2a2a2a;
+  border-radius: 4px;
+  background: #181818;
+  border: 1px solid #2b2b2b;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
 }
 
 .post-actions {
@@ -578,7 +554,7 @@ body {
 }
 
 .modal-card-sm {
-  max-width: 420px;
+  max-width: 400px;
 }
 
 .modal-card-lg {
@@ -632,23 +608,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.login-discord-cta {
-  width: 100%;
-  padding: 10px 14px;
-  font-size: 13px;
-}
-
-.login-footnote {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.login-footnote code {
-  color: var(--text-secondary);
 }
 
 /* Upload Form */
