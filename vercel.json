@@ -5,6 +5,22 @@
     {
       "source": "/llms.txt",
       "destination": "/lua-api.md"
+    },
+    {
+      "source": "/api/auth/discord",
+      "destination": "/api/auth?action=login"
+    },
+    {
+      "source": "/api/auth/callback",
+      "destination": "/api/auth?action=callback"
+    },
+    {
+      "source": "/api/auth/me",
+      "destination": "/api/auth?action=me"
+    },
+    {
+      "source": "/api/auth/logout",
+      "destination": "/api/auth?action=logout"
     }
   ],
   "headers": [
@@ -18,7 +34,7 @@
       ]
     },
     {
-      "source": "/(style\\.css|app\\.js|lua\\.css|lua\\.js)",
+      "source": "/(style\\.css|app\\.js|lua\\.css|lua\\.js|forum\\.css|forum\\.js)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -64,7 +80,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; connect-src 'self'; frame-ancestors 'none';"
         }
       ]
     }

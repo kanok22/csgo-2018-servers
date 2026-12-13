@@ -7,9 +7,9 @@
   <title>lua api • powered by discord.gg/familyhook</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="preload" href="lua.css" as="style">
+  <link rel="preload" href="lua.css?v=2" as="style">
   <link rel="preload" href="lua.js" as="script">
-  <link rel="stylesheet" href="lua.css">
+  <link rel="stylesheet" href="lua.css?v=2">
 </head>
 <body>
   <div class="docs-shell">
@@ -35,12 +35,21 @@
           <div class="sub-links">
             <a href="/" class="sub-link">&larr; servers</a>
             <span class="sub-dot">&middot;</span>
+            <a href="/forum" class="sub-link">forum (configs &amp; luas)</a>
+            <span class="sub-dot">&middot;</span>
             <a href="https://discord.gg/familyhook" target="_blank" rel="noopener noreferrer" class="sub-link">discord.gg/familyhook</a>
           </div>
         </div>
       </div>
 
       <div class="header-actions">
+        <a href="/forum" class="action-btn" title="community forum • upload &amp; download configs and luas">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>forum</span>
+        </a>
+
         <button id="btn-copy-ai" class="action-btn action-btn-primary" title="copy system prompt + full lua api for claude / chatgpt">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>

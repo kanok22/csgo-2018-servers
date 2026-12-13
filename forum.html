@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="family addon community forum • upload and download cs:go 2018 configs & lua scripts with discord login">
+  <title>forum • configs &amp; luas • powered by discord.gg/familyhook</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preload" href="forum.css" as="style">
+  <link rel="preload" href="forum.js" as="script">
+  <link rel="stylesheet" href="forum.css">
+</head>
+<body>
+  <div class="forum-shell">
+    <!-- header -->
+    <header class="forum-header">
+      <div class="header-left">
+        <a href="/" class="icon-link" title="back to servers">
+          <img
+            src="icon.png"
+            alt="2018"
+            class="game-icon"
+            width="36"
+            height="36"
+            decoding="async"
+            fetchpriority="high"
+          >
+        </a>
+        <div class="title-group">
+          <div class="title-row">
+            <h1>forum</h1>
+            <span class="pill">configs &amp; luas</span>
+          </div>
+          <div class="sub-links">
+            <a href="/" class="sub-link">&larr; servers</a>
+            <span class="sub-dot">&middot;</span>
+            <a href="/lua" class="sub-link">lua api</a>
+            <span class="sub-dot">&middot;</span>
+            <a href="https://discord.gg/familyhook" target="_blank" rel="noopener noreferrer" class="sub-link">discord.gg/familyhook</a>
+          </div>
+        </div>
+      </div>
+
+      <div id="auth-actions" class="header-actions">
+        <button id="btn-upload-top" class="action-btn action-btn-primary" title="upload a lua script or config">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>upload</span>
+        </button>
+
+        <button id="btn-login-top" class="action-btn" title="sign in with discord">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+          </svg>
+          <span>login with discord</span>
+        </button>
+
+        <div id="user-pill" class="user-pill is-hidden">
+          <img id="user-avatar" class="user-avatar" src="" alt="" width="22" height="22">
+          <span id="user-name" class="user-name"></span>
+          <button id="btn-logout" class="logout-btn" title="log out">logout</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- setup notice (only shown if backend env vars are not set yet) -->
+    <section id="setup-banner" class="setup-banner is-hidden">
+      <div class="setup-banner-title">backend setup pending</div>
+      <p id="setup-banner-text" class="setup-banner-text"></p>
+    </section>
+
+    <!-- controls bar -->
+    <section class="controls-bar">
+      <div class="filter-tabs" role="tablist">
+        <button class="filter-tab is-active" data-filter="all">all <span id="count-all" class="tab-count">0</span></button>
+        <button class="filter-tab" data-filter="lua">luas <span id="count-lua" class="tab-count">0</span></button>
+        <button class="filter-tab" data-filter="config">configs <span id="count-config" class="tab-count">0</span></button>
+        <button id="tab-mine" class="filter-tab is-hidden" data-filter="mine">my uploads <span id="count-mine" class="tab-count">0</span></button>
+      </div>
+
+      <div class="controls-right">
+        <div class="search-wrap">
+          <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="forum-search"
+            class="search-input"
+            placeholder="search title, file, author..."
+            autocomplete="off"
+            spellcheck="false"
+          >
+        </div>
+
+        <select id="forum-sort" class="sort-select" aria-label="sort uploads">
+          <option value="newest">newest</option>
+          <option value="downloads">most downloaded</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- forum feed -->
+    <main>
+      <div id="forum-list" class="forum-list">
+        <div class="empty-state">loading community configs &amp; luas...</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- login modal -->
+  <div id="login-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="login-modal-title">sign in with discord</h2>
+          <p class="modal-sub">browsing &amp; downloading is open to everyone. sign in to publish your own luas or configs.</p>
+        </div>
+        <button class="modal-close" data-close-modal="login-modal" title="close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <a href="/api/auth/discord" class="action-btn action-btn-primary login-discord-cta">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+          </svg>
+          <span>continue with discord</span>
+        </a>
+        <p class="login-footnote">only requests basic discord profile (<code>identify</code>) &mdash; username &amp; avatar.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- upload modal -->
+  <div id="upload-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="upload-modal-title">upload lua / config</h2>
+          <p class="modal-sub">drop a file or paste code below (max 150 kb).</p>
+        </div>
+        <button class="modal-close" data-close-modal="upload-modal" title="close">&times;</button>
+      </div>
+
+      <form id="upload-form" class="modal-body">
+        <div class="type-toggle">
+          <button type="button" class="type-btn is-active" data-type="lua">lua script (.lua)</button>
+          <button type="button" class="type-btn" data-type="config">config (.cfg / .json / .txt)</button>
+        </div>
+
+        <div class="form-row">
+          <div class="field-group">
+            <label for="up-title">title</label>
+            <input id="up-title" type="text" maxlength="80" required placeholder="e.g. custom stand resolver v2">
+          </div>
+          <div class="field-group">
+            <label for="up-filename">filename</label>
+            <input id="up-filename" type="text" maxlength="64" required placeholder="resolver.lua">
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="up-desc">description <span class="opt">(optional)</span></label>
+          <input id="up-desc" type="text" maxlength="400" placeholder="what does this script or config do?">
+        </div>
+
+        <div id="drop-zone" class="drop-zone">
+          <input id="up-file" type="file" accept=".lua,.cfg,.json,.txt,.ini" class="file-input-hidden">
+          <span class="drop-zone-text">drag &amp; drop a <code>.lua</code> / <code>.cfg</code> file here, or <strong>click to browse</strong></span>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="up-content">file contents</label>
+            <span id="up-size-meter" class="size-meter">0.0 kb / 150 kb</span>
+          </div>
+          <textarea id="up-content" rows="9" required spellcheck="false" placeholder="-- paste your lua script or config here..."></textarea>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="submit" id="btn-submit-upload" class="action-btn action-btn-primary">publish upload</button>
+          <button type="button" class="action-btn" data-close-modal="upload-modal">cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- preview modal -->
+  <div id="preview-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card modal-card-lg" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+      <div class="modal-header">
+        <div>
+          <div class="preview-title-row">
+            <span id="preview-badge" class="type-badge">lua</span>
+            <h2 id="preview-title">preview</h2>
+          </div>
+          <p id="preview-meta" class="modal-sub"></p>
+        </div>
+        <button class="modal-close" data-close-modal="preview-modal" title="close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="preview-desc" class="preview-desc is-hidden"></p>
+        <div class="preview-code-wrap">
+          <div class="preview-code-head">
+            <span id="preview-filename" class="exact-case"></span>
+            <div class="preview-code-actions">
+              <button id="btn-preview-copy" class="mini-btn">copy</button>
+              <a id="btn-preview-download" href="#" class="mini-btn mini-btn-primary">download</a>
+            </div>
+          </div>
+          <pre class="preview-pre"><code id="preview-code" class="exact-case"></code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- toast container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="forum.js" defer></script>
+</body>
+</html>
