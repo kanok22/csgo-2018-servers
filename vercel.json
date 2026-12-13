@@ -1,6 +1,12 @@
 {
   "version": 2,
   "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/llms.txt",
+      "destination": "/lua-api.md"
+    }
+  ],
   "headers": [
     {
       "source": "/(icon\\.png|favicon\\.ico|favicon\\.png)",
@@ -12,11 +18,28 @@
       ]
     },
     {
-      "source": "/(style\\.css|app\\.js)",
+      "source": "/(style\\.css|app\\.js|lua\\.css|lua\\.js)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(lua-api\\.md|llms\\.txt)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=1800, stale-while-revalidate=86400"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
         }
       ]
     },

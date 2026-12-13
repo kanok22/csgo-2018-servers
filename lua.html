@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="family addon lua 5.4 scripting api reference & ai/mcp integration • powered by discord.gg/familyhook">
+  <title>lua api • powered by discord.gg/familyhook</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preload" href="lua.css" as="style">
+  <link rel="preload" href="lua.js" as="script">
+  <link rel="stylesheet" href="lua.css">
+</head>
+<body>
+  <div class="docs-shell">
+    <!-- header -->
+    <header class="docs-header">
+      <div class="header-left">
+        <a href="/" class="icon-link" title="back to servers">
+          <img
+            src="icon.png"
+            alt="2018"
+            class="game-icon"
+            width="36"
+            height="36"
+            decoding="async"
+            fetchpriority="high"
+          >
+        </a>
+        <div class="title-group">
+          <div class="title-row">
+            <h1>lua api</h1>
+            <span class="version-pill">v1.4 • lua 5.4</span>
+          </div>
+          <div class="sub-links">
+            <a href="/" class="sub-link">&larr; servers</a>
+            <span class="sub-dot">&middot;</span>
+            <a href="https://discord.gg/familyhook" target="_blank" rel="noopener noreferrer" class="sub-link">discord.gg/familyhook</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-copy-ai" class="action-btn action-btn-primary" title="copy system prompt + full lua api for claude / chatgpt">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>copy for ai</span>
+        </button>
+
+        <button id="btn-download-md" class="action-btn" title="download family_lua_api.md">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>download .md</span>
+        </button>
+
+        <button id="btn-open-mcp" class="action-btn" title="connect to claude / cursor via mcp or llms.txt">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6"></polyline>
+            <polyline points="8 6 2 12 8 18"></polyline>
+          </svg>
+          <span>mcp / claude</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ai quick banner -->
+    <section class="ai-banner">
+      <div class="ai-banner-text">
+        <span class="ai-badge">ai / mcp ready</span>
+        <p>build lua scripts with claude, cursor, or chatgpt &mdash; connect our remote mcp server, paste <code>/llms.txt</code>, or click <strong>copy for ai</strong>.</p>
+      </div>
+      <div class="ai-banner-links">
+        <a href="/llms.txt" target="_blank" rel="noopener noreferrer" class="mini-link">llms.txt</a>
+        <a href="/api/lua-mcp" target="_blank" rel="noopener noreferrer" class="mini-link">mcp json</a>
+      </div>
+    </section>
+
+    <!-- main two-column layout -->
+    <div class="docs-layout">
+      <aside class="docs-sidebar" aria-label="table of contents">
+        <div class="search-wrap">
+          <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="doc-search"
+            class="search-input"
+            placeholder="search api, callbacks, offsets..."
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <span id="search-count" class="search-count"></span>
+        </div>
+
+        <nav id="toc-nav" class="toc-nav">
+          <div class="toc-loading">loading sections...</div>
+        </nav>
+      </aside>
+
+      <main class="docs-main">
+        <article id="doc-content" class="doc-content">
+          <div class="doc-loading">loading lua api documentation...</div>
+        </article>
+      </main>
+    </div>
+  </div>
+
+  <!-- mcp / claude modal -->
+  <div id="mcp-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mcp-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="mcp-modal-title">connect to claude / ai</h2>
+          <p class="modal-sub">give your ai direct access to the complete family addon lua api.</p>
+        </div>
+        <button id="btn-close-mcp" class="modal-close" title="close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-block">
+          <div class="modal-block-head">
+            <span class="modal-label">1. remote mcp server url (claude / cursor / windsurf)</span>
+            <button class="mini-copy-btn" data-copy-target="mcp-url-code">copy</button>
+          </div>
+          <pre class="modal-pre"><code id="mcp-url-code">https://www.hvhlegacy.info/api/lua-mcp</code></pre>
+        </div>
+
+        <div class="modal-block">
+          <div class="modal-block-head">
+            <span class="modal-label">2. mcp json config (cursor / claude desktop)</span>
+            <button class="mini-copy-btn" data-copy-target="mcp-json-code">copy</button>
+          </div>
+          <pre class="modal-pre"><code id="mcp-json-code">{
+  "mcpServers": {
+    "family-lua-api": {
+      "url": "https://www.hvhlegacy.info/api/lua-mcp"
+    }
+  }
+}</code></pre>
+        </div>
+
+        <div class="modal-block">
+          <div class="modal-block-head">
+            <span class="modal-label">3. direct llms.txt / raw markdown url (claude projects / chatgpt)</span>
+            <button class="mini-copy-btn" data-copy-target="llms-url-code">copy</button>
+          </div>
+          <pre class="modal-pre"><code id="llms-url-code">https://www.hvhlegacy.info/llms.txt</code></pre>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button id="btn-modal-copy-prompt" class="action-btn action-btn-primary">copy full prompt + api for claude</button>
+          <button id="btn-modal-download" class="action-btn">download family_lua_api.md</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- toast container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="lua.js" defer></script>
+</body>
+</html>
