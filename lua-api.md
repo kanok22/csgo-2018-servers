@@ -113,7 +113,7 @@ A `ctx` is only valid inside its callback. If a script keeps it and uses it late
 | `entity.is_valid(idx)` | Whether the entity exists. |
 | `api.offsets()` | `{ record = {...}, data = {...}, layer = {...}, functions = {...} }`. Every value is a number offset or RVA. |
 | `api.family_base()` | family.dll module base, or 0. |
-| `api.version` | `"1.4"` (see "1.1 additions" .. "1.4 additions" at the end) |
+| `api.version` | `"1.6"` (see "1.1 additions" .. "1.6 additions" at the end) |
 
 ## Offsets
 
@@ -162,6 +162,7 @@ order 0x14, sequence 0x18, prev_cycle 0x1C, weight 0x20, weight_delta_rate 0x24,
 | Resolver::ResolveWalk | 0x10082224 | thiscall(resolver, data, rec, prev, byte, float), retn 0x14 |
 | Resolver::ResolveAir | 0x1007F186 | thiscall(resolver, data, rec, prev, byte), retn 0x10 |
 | Shots::OnShotFire | 0x1006FFAA | thiscall(shots = 0x101C1DA8, target AimPlayer*, LagRecord*, record copy, point*, std::string* label, a8, byte, a10, byte, byte), retn 0x28. Prologue `53 8B DC 51 51 83 E4 F8`. 1.1. |
+| Aimbot AddRecordSlot ( sub_10011A74 ) | 0x10011A74 | thiscall(aimbot, target, LagRecord*), retn 8. MinHook, installed on the first `ctx:skip` ( 1.6 ). Prologue `55 8B EC 83 EC 58 56 8B 75 0C` checked. Naked entry saves BuildRecordList's ebp for the lerp sources. |
 | AimPlayer::UpdateAnimations call site | 0x100242C9 | not a MinHook: the 6 byte `FF 15 <0x101C62B8>` (call [game animstate update]) is replaced by `E8 rel32 90`. Checked bytes at 0x100242C7: `8B 0F FF 15` + the pointer address. 1.1. |
 | SetAbsAngles wrapper (called, not hooked) | 0x1000F0D5 | thiscall(ent, const QAngle*). Checked bytes `55 8B EC C5 FA 10 05 ?? ?? ?? ?? C5 FA 11 81 C4 00 00 00`. 1.1. |
 | notify / logger (observed) | 0x1001A4AC | hooked by `astral/addon/overlays.cpp`; lua_api reads the lines through `addon::overlays::notify_observer_ex` and keeps only those whose return address is inside Shots::ResolveMissReason 0x1006E098..0x1006FFAA. 1.1. |
@@ -198,6 +199,7 @@ See `examples/menu_demo.lua`.
 | `client.set_event_callback("paint", fn)` | every frame; `render.*` only works in here |
 | `client.set_event_callback("menu", fn)` | every frame while the menu is open |
 | `client.set_event_callback("unload", fn)` | when the script is unloaded |
+| `client.set_event_callback("setup_command", fn)` | 1.6: every command, after family's CreateMove, `fn(cmd)`; see "1.6 additions" |
 
 Make callbacks and `ui.*` elements while the script loads (top level of the file).
 
@@ -287,7 +289,7 @@ Every option of family's menu, so a script can put them wherever it wants or dra
 | `family.tabs()` | `{ "aimbot", "anti-aim", ... }` in family's order |
 | `family.options()` | every option: `{ key, id, label, tab, type, column, shown, inline, items, min, max, step, decimals, suffix, alpha }` |
 | `family.get(key)` | checkbox `bool`, slider `number`, combo `index ( 1 based ), name`, multi `{ bool, ... }`, color `r, g, b, a`, keybind `vk` ( 0 = none ), input `text` |
-| `family.set(key, ...)` | same forms as get; changes family for real |
+| `family.set(key, ...)` | same forms as get; changes family for real. A combo takes the 1 based index **or the item name** ( case-insensitive, 1.6 ), e.g. `family.set("anti-aim/lag_mode3", "max")`. Returns `false` when the key or the name is unknown ( the option is left alone ). |
 | `family.press(key)` | presses a family button ( load / save config ... ) |
 | `family.shown(key)` | family's own "only show when ..." rule for that option right now |
 
@@ -411,6 +413,7 @@ Before pre_anim the addon copies the whole animstate (0x344 bytes) per player: `
 | method | what it does |
 |---|---|
 | `ctx:animstate()` | Table of the live animstate fields (below) plus `address`. nil when there is none. |
+| `ctx:skip([on])` | 1.6: family never targets this record ( no points, no backtrack, no lerp ). See "1.6 additions". |
 | `ctx:prev_animstate()` | The same fields from the copy taken right before this update. nil before the first one. |
 | `ctx:set_animstate{ field = value, ... }` | Writes the named fields into the live animstate (vectors as `{x=,y=,z=}`). Returns the number written. Unknown names are ignored. |
 | `ctx:set_pose(i, raw)` | Queues entity pose `i` (model index, raw 0..1). Written to `m_flPoseParameter` when the callback returns, before family copies poses into the record. |
@@ -458,7 +461,7 @@ Requirements: family only prints miss lines while its log option at 0x101BD8C4 i
 | `api.force_mode(idx, mode)` | rec+0x420 (resolve mode) of each new record. nil clears. |
 | `api.get_force(idx)` | `yaw|nil, shots_left, mode|nil`. |
 
-Not possible, so not exposed: per-player force body aim, per-player safe point and skip-record. Family has no per-player flag or path for them, only global options (`family.set` on its "force body aim" / override options affects every target).
+Per-player body aim, skip, minimum damage and hit chance: see "1.5 additions: aimbot" ( `aimbot.set_player` / `aimbot.on_target` ). Skip one record: `ctx:skip()` ( 1.6 ). Per-player safe point is still not exposed.
 
 ### Helpers
 
@@ -1021,3 +1024,132 @@ This is south's material list and pass logic as a script, with a menu: a part se
 - **Left out:** south's materials that depend on textures south's C++ generates at init: smoke, chrome, aurora, astral glows 2 / 5 / 6, and the lightning overlay. The galaxy overlay uses south's own `dev/snowfield` fallback.
 
 The layers are only pushed when a value changes. The script is copied to the scripts folder but not added to autoload.
+
+## 1.5 additions: aimbot
+
+`aimbot.*` reaches into family's own aimbot loop ( family.dll 13339, read in IDA 2026-12-13 ). **Nothing here was tested in game.**
+The hooks go in the first time a script defines `aimbot.on_target` / `aimbot.on_aim` or calls `aimbot.set_player`; `api.hooks()` shows them as `SetupTargetRecords` and `AimbotApply`.
+Both callbacks run on the game thread, inside family's aimbot, every tick, and they wait for the lua lock ( the paint / menu callbacks hold it while they draw ). Keep them short, and prefer `aimbot.set_player` from `paint`: family reads those settings without the lock and no lua runs inside the aimbot.
+
+### Callbacks
+
+| callback | when |
+|---|---|
+| `aimbot.on_target(t)` | Once per target per scan, in `Aimbot::find` ( 0x10016D47 ), before family builds and scans his records ( `Aimbot::SetupTargetRecords` 0x100092FC is hooked ). |
+| `aimbot.on_aim(a)` | When family has picked a shot at a target and is about to aim / fire at it ( `Aimbot::apply` 0x10017BCE ). Usually once per tick; after `a:cancel()` family goes on to its next target and may call it again. |
+
+`t` ( on_target ):
+
+| field / method | |
+|---|---|
+| `t.index` | entity index |
+| `t.min_damage` | family's minimum damage for him ( override damage already applied ) |
+| `t.hitchance` | family's required hit chance this tick, 0..100 |
+| `t:skip()` | family doesn't scan him this tick |
+| `t:body_aim_only()` | no head points on any of his records ( family's own head gate: slot +0x20 = FLT_MAX ) |
+| `t:no_limbs()` | no arms / legs / feet points |
+| `t:set_min_damage(v)` | his minimum damage ( target +0x28, the value family's point checks compare with ) |
+| `t:set_hitchance(v)` | required hit chance 0..100 while family scans him ( Aimbot +0x954, put back before the next target ) |
+
+`a` ( on_aim ):
+
+| field / method | |
+|---|---|
+| `a.index`, `a.hitbox`, `a.hitgroup`, `a.group` | target, hitbox, hitgroup, family's hitbox menu group ( 0 head .. 6 feet ) |
+| `a.damage` | average damage of the hit chance rays that hit ( point +0x20 / +0x24, the larger ) |
+| `a.hitchance` | the point's hit chance 0..100 ( +0x28 / +0x2C ) |
+| `a.score` | family's point score ( +0x08, what find compares ) |
+| `a.confidence` | record tier 0..5 ( higher = surer ) |
+| `a.lag`, `a.sim_time` | the record's choke and simulation time |
+| `a.pos` | world aim position `{ x, y, z }` ( +0x48 ) |
+| `a.angles` | view angles family will aim with, before recoil / spread compensation ( +0x54 ) |
+| `a:cancel()` | no aim and no shot at him this time. Family goes on to its next target this tick ( unless you hold attack yourself ). |
+| `a:set_aim(x, y, z)` | a world position: writes it and the view angles to it from family's shoot position ( 0x10125A48 ). Hit chance and damage were checked at family's point, not yours. |
+
+`t` and `a` are only valid inside their callback.
+
+### Functions
+
+| call | |
+|---|---|
+| `aimbot.set_player(idx, { skip, body_aim, no_limbs, min_damage, hitchance })` | kept until cleared, applied before `on_target` ( which can still change it ) |
+| `aimbot.clear_player([idx])` | one player, or everyone. Everything is cleared when the last script unloads. |
+| `aimbot.get_player(idx)` | the table set above |
+| `aimbot.target()` | entity index family aimed at last, -1 = none |
+| `aimbot.hitchance()` | family's required hit chance this tick, 0..100 |
+| `aimbot.stats()` | `{ targets, aims }` hook call counts |
+
+Not reachable from here: family's point placement, hit chance math, prediction and record choice. Those stay family's.
+
+`examples\aim_helper.lua` uses `aimbot.set_player` from `paint` for per-player lethal body aim.
+
+## 1.6 additions
+
+Nothing in 1.6 has been tested in game yet. Addresses are family.dll 13339 ( IDA base 0x10000000 ), read in IDA on 2026-12-16. "verified" = read in the disassembly; "unverified" = assumed.
+
+### setup_command ( CreateMove )
+
+```lua
+client.set_event_callback("setup_command", function(cmd)
+    if cmd.choked_commands == 0 then cmd.yaw = cmd.yaw + 180 end
+end)
+```
+
+Called on the game thread once per command, **after** family's own CreateMove ( aimbot, anti-aim, fake lag ) has finished writing the cmd and before the engine's `CL_Move` sends or chokes it. Order: the addon's `hk_createmove` calls family's `Hooks::CreateMove` ( 0x100795BD ), then the addon's own move tweak ( `desync_move_yaw` ), then the scripts. Not called for commands with `command_number == 0`. Nothing is locked or called while no script registered `setup_command`.
+
+| field | access | |
+|---|---|---|
+| `cmd.viewangles` | read / write | `{ x, y, z }` ( also `[1] [2] [3]` ). Write a table with any of `x y z` / `1 2 3`. |
+| `cmd.pitch`, `cmd.yaw` | read / write | shortcuts for `viewangles.x` / `.y` |
+| `cmd.buttons` | read / write | `IN_*` bit field |
+| `cmd.forwardmove`, `cmd.sidemove` | read / write | |
+| `cmd.upmove` | read | |
+| `cmd.tick_count`, `cmd.command_number` | read / write | changing `command_number` breaks the command ring; you rarely want it |
+| `cmd.send_packet` | read / write | `true` = this command goes out now, `false` = it's choked |
+| `cmd.send_packet_valid` | read | `false` when the send packet pointer family left was not on this thread's stack: writes to `send_packet` are then ignored |
+| `cmd.choked_commands` | read | commands choked before this one ( clientstate `m_nChokedCommands` ) |
+
+`cmd` is only valid inside the callback ( using it later raises "cmd used outside its setup_command callback" ). Several scripts each get the same cmd in load order, the last writer wins.
+
+After the callbacks, only when a script changed the angles or the moves:
+- non-finite numbers are put back to what family wrote ( writing NaN / inf already raises an error ),
+- **movement correction**: when the yaw changed and no script wrote `forwardmove` / `sidemove`, the moves are rotated so the player keeps walking the same world direction ( a script that writes the moves itself gets them as written ),
+- pitch is normalised and clamped to -89..89, yaw normalised to -180..180, roll set to 0, `forwardmove` / `sidemove` clamped to -450..450.
+`send_packet = false` is refused ( the packet is sent ) once 14 commands are already choked.
+
+Family's internal state is not told about your changes: family decided its fake / real and its local animation from the send packet value it wrote; overriding `send_packet` or the yaw can make family's own local model / indicators disagree with what was sent.
+
+Addresses:
+| what | where | |
+|---|---|---|
+| send packet | `*(bool**)(family + 0x125E00)`: family's `Hooks::CreateMove` stores `&bSendPacket` ( CL_Move's local, caller ebp - 0x1C ) there at 0x1007963B, only when `command_number != 0` | verified |
+| nobody in family reads it after CreateMove | all readers of 0x10125E00 ( sub_1005F20C, sub_10064D9D, sub_10061F2D, sub_100752C8, Aimbot::apply, Shots::OnShotFire ) are only reached from sub_1003111E ( directly or via Aimbot::think -> find -> apply ), whose only caller is sub_10033120 inside family's CreateMove | verified ( xref chains ) |
+| choked commands | clientstate + 0x4CB0: family asserts `g_csgo.m_cl->m_choked_commands > 0` on that field at 0x100840F6 | verified |
+| family's current cmd | `*(CUserCmd**)(family + 0x125E48)`, `+4` = command_number ( compared with clientstate + 0x4CAC at 0x100840C5 ) | verified |
+| that the engine reads the byte after ClientMode::CreateMove | standard CL_Move behaviour | unverified in this IDB ( engine.dll is not loaded in it ) |
+
+### entity.local_animstate()
+
+`entity.local_animstate()` returns the local player's `CCSGOPlayerAnimState` as a table with **the same fields as `ctx:animstate()`** ( same reader, same `address` ), or `nil` when there is no local player / animstate. `foot_yaw` is the real foot yaw ( animstate +0x80 ) of the local model the game animates. Added fields:
+
+| field | |
+|---|---|
+| `lby` | the local player's `m_flLowerBodyYawTarget` netvar ( family's local lby predictor writes it, the server overwrites it ) |
+| `lby_target` | family's predicted lby for its current command |
+| `lby_next_update` | family's predicted time ( curtime based ) of the next lby update. Missing when family has none yet. |
+| `lby_timer` | `lby_next_update - globals.curtime`. `curtime` is the frame's time in `paint` and the predicted time inside `setup_command`, so the timer differs slightly between them. |
+| `command_number` | the command family's entry belongs to |
+
+The lby timer is **family's own**, not computed by the addon: `Hooks::SetupMovement` ( 0x10085342 ) calls the local lby predictor sub_10082B0A ( verified ). Its per-command ring is `family + 0x125F28 + ( command_number % 150 ) * 0x790` ( `imul esi, edx, 790h` at 0x10082B4F; the same ring sub_1007821D uses ), `command_number` from family's current cmd ( `*(family + 0x125E48) + 4` ). Entry `+0x6B0` = lby target, `+0x6B4` = next update time. Moving ( animstate speed +0xEC above a threshold ): next = curtime + 0.22 ( 0x10082B9F ). Standing: once curtime passes it and the yaw moved far enough, next = curtime + 1.1 ( 0x10082C38 ). All verified in the disassembly; the field names are ours. Unverified: whether, inside `setup_command`, family's entry for the current command is already written ( SetupMovement may run for it later ), so there it can still hold the previous command's value.
+
+### ctx:skip()
+
+In the resolver callbacks ( `on_stand / on_walk / on_air`, `pre_*`, `pre_anim / post_anim` ): `ctx:skip()` ( or `ctx:skip(false)` to undo ) makes family never target that record: no scan slot, so no points, no backtrack to it, and no lerp record built from it. Returns `true` when marked. `ctx.skipped` reads the mark. The rest of the player's records are scanned as usual; `aimbot.set_player(idx, { skip = true })` is still the way to drop a whole player.
+
+How: family turns records into scan slots in one function, `sub_10011A74` ( AddRecordSlot, thiscall( aimbot, target, rec ) retn 8, prologue `55 8B EC 83 EC 58 56 8B 75 0C` ), hooked with MinHook on the first `ctx:skip`. For a marked record the hook returns 1 without adding a slot. Family has the same result natively: at 0x10011A96 it returns 1 without a slot when `rec+0x04 > 0` ( verified; what `rec+0x04` means was not identified ). Family's slot principle flags ( +0x18, the `foundPrinciple` / `!j.principle` asserts in SetupTargetRecords 0x10009498 / 0x1000950C ) are assigned by sub_1000F231 at the end of BuildRecordList over the slots that exist then ( writes at 0x1000F677 / 0x1000F70C; sub_1000A7EB creates slots with the flag 0 ), and an empty list passes both checks, so a skipped record leaves family a slot list it can also build on its own ( verified by reading, not tested ). Returning 0 would drop the whole target ( every caller in `Aimbot::BuildRecordList` 0x10011E05 then fails ), so that is never done. Callers ( all in BuildRecordList, only reached from `Aimbot::find` on the game thread ): 0x10011E6D ( the prebuilt record of resolve mode 2 ), 0x10012251 / 0x10012305 ( history records, after LagRecord::valid 0x1001C99B ), 0x10012824 ( the lerp record ). The lerp record is a pool copy ( memcpy at 0x100125A2 ) between `[ebp-0x10]` and `[ebp-0x14]` of BuildRecordList's frame; the hook reads both and skips the lerp when either is marked. All verified in the disassembly.
+
+Marks are kept per player by **simulation time** ( rec+0x24 ), not by pointer, so recycled record memory doesn't inherit a mark. Unverified: whether the mode 2 prebuilt record ( target+0x10, built by sub_1006A9AA ) carries the simulation time of the record the callback saw; if it does it is skipped too, if not it is not. Marks older or newer than 2 s of curtime are dropped, and all are cleared on map change, player disconnect and when the last script unloads. Not tested in game: whether some later family step expects a slot for a record it handed in ( the same "no slot" result happens natively, so it should not ).
+
+### family.set on combos
+
+`family.set(key, value)` on a combo accepts a 1 based number ( as before ) or the item name as a string, compared case-insensitive with surrounding spaces ignored: `family.set("anti-aim/lag_mode3", "max")`. An unknown name returns `false` and leaves the option alone. A numeric string is a name: `"2"` only matches an item called `2`. The same works for `lua:<script>:<n>` keys of script combos.

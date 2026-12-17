@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const DOC_SOURCE_URL = '/lua-api.md';
+  const DOC_SOURCE_URL = '/lua-api.md?v=1.6';
   const AI_SYSTEM_PROMPT = [
     'You are an expert Lua 5.4 developer writing scripts for the Family addon (CS:GO 2018).',
     'Follow the exact API, callbacks, types, offsets, and constraints documented below.',

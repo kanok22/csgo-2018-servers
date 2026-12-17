@@ -5,7 +5,7 @@ import path from 'path';
 const DOC_URL = 'https://www.hvhlegacy.info/lua-api.md';
 const SERVER_INFO = {
   name: 'family-lua-api',
-  version: '1.4.0'
+  version: '1.6.0'
 };
 const PROTOCOL_VERSION = '2024-11-05';
 
@@ -104,7 +104,7 @@ const TOOLS = [
       properties: {
         section: {
           type: 'string',
-          description: 'Optional section heading filter (e.g. "Resolver callbacks", "render", "ui", "Offsets", "1.4"). Omit for the full documentation.'
+          description: 'Optional section heading filter (e.g. "Resolver callbacks", "render", "ui", "Offsets", "1.6"). Omit for the full documentation.'
         }
       }
     }
@@ -129,7 +129,7 @@ const RESOURCES = [
   {
     uri: 'lua://api/docs',
     name: 'Family Addon Lua API Documentation',
-    description: 'Complete Markdown reference for the Family addon Lua 5.4 scripting API (v1.4).',
+    description: 'Complete Markdown reference for the Family addon Lua 5.4 scripting API (v1.6).',
     mimeType: 'text/markdown'
   }
 ];
